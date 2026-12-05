@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deutsch Trip</title>
+<style>
+:root{--bg:#f7f5ff;--card:#fff;--ink:#26215c;--sub:#5f5e5a;--acc:#534ab7;--ok:#0f6e56;--bad:#a32d2d;--line:#d9d6f0}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
+header{padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+h1{font-size:20px;margin:0 0 4px}
+main{padding:16px;max-width:520px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--acc);background:#fff;color:var(--acc);cursor:pointer;margin:4px 4px 4px 0}
+button.pri{background:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;border-color:var(--line);color:var(--ink)}
+.opt.ok{background:#e1f5ee;border-color:var(--ok)}
+.opt.bad{background:#fcebeb;border-color:var(--bad)}
+.big{font-size:30px;font-weight:500;margin:8px 0}
+.muted{color:var(--sub);font-size:14px}
+input[type=text]{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);width:100%;margin-bottom:6px;background:#fff;color:var(--ink)}
+.fb-ok{color:var(--ok)}
+.fb-bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.topic{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar{height:8px;background:#ddd;border-radius:4px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--acc);width:0}
+#pop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#pop .box{background:#fff;color:var(--ink);border-radius:16px;padding:18px;max-width:440px;width:100%;max-height:85vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>Deutsch Trip</h1>
+  <div class="row"><span class="muted" id="prog"></span><span><button data-act="home">Topics</button><button data-act="nouns">Nouns</button><button data-act="verbs">Verbs</button><button data-act="notes">Notes</button><button data-act="skill">Skill test</button></span></div>
+  <div class="bar"><i id="pbar"></i></div>
+</header>
+<main id="app"></main>
+<div id="pop"><div class="box" id="popbox"></div></div>
+
+<script>
+const KEY='deutschTripV2';
+const $=id=>document.getElementById(id);
+const app=$('app');
+
+function load(){
+  try{
+    const d=JSON.parse(localStorage.getItem(KEY))||{};
+    return {done:d.done||{},best:d.best||{},recent:d.recent||[]};
+  }catch(e){return {done:{},best:{},recent:[]};}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+let S=load();
+
+function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+function norm(s){return s.trim().toLowerCase().replace(/ß/g,'ss').replace(/\s+/g,' ');}
+
+const TOPICS=[
+{id:'t1',title:'Articles and plurals',
+cards:[
+ {de:'der Tisch',en:'the table',note:'der = masculine'},
+ {de:'die Lampe',en:'the lamp',note:'die = feminine'},
+ {de:'das Buch',en:'the book',note:'das = neuter'},
+ {de:'die Bücher',en:'the books',note:'Plural: die for every gender'}],
+items:[
+ {q:'Which article goes with Lampe (lamp)?',o:['der','die','das'],a:'die',g:'feminine (die)',rule:'Learn each noun with its article. Many nouns ending in -e are feminine, but not all.',ex:'Die Lampe ist hell. (The lamp is bright.)',mean:'Lampe = lamp'},
+ {q:'Which article goes with Fenster (window)?',o:['der','die','das'],a:'das',g:'neuter (das)',rule:'Fenster is neuter, even though many -er nouns are masculine. Learn it with its article.',ex:'Das Fenster ist offen. (The window is open.)',mean:'Fenster = window'},
+ {q:'Which article goes with Hund (dog)?',o:['der','die','das'],a:'der',g:'masculine (der)',rule:'Animals can be der, die or das (das Pferd, die Katze). Learn each noun.',ex:'Der Hund ist klein. (The dog is small.)',mean:'Hund = dog'},
+ {q:'Which article goes with Wohnung (flat)?',o:['der','die','das'],a:'die',g:'feminine (die)',rule:'Nouns ending in -ung are always feminine.',ex:'Die Wohnung ist groß. (The flat is big.)',mean:'Wohnung = flat'},
+ {q:'Which article goes with Mädchen (girl)?',o:['der','die','das'],a:'das',g:'neuter (das)',rule:'Nouns ending in -chen are always neuter, even for girls.',ex:'Das Mädchen lacht. (The girl laughs.)',mean:'Mädchen = girl'},
+ {q:'What is the plural of Haus (house)? Type it.',fill:true,a:'Häuser',rule:'Haus becomes Häuser: add -er and an umlaut (ä). In the plural the article is always die.',ex:'Die Häuser sind groß. (The houses are big.)',mean:'Haus = house'},
+ {q:'What is the plural of Lampe (lamp)? Type it.',fill:true,a:'Lampen',rule:'Feminine nouns ending in -e usually add -n in the plural.',ex:'Die Lampen sind neu. (The lamps are new.)',mean:'Lampe = lamp'},
+ {q:'Which article is used for all plurals?',o:['der','die','das'],a:'die',g:'plural (all genders)',rule:'In the plural, der, die and das all become die.',ex:'Die Kinder spielen. (The children play.)',mean:'Kinder = children'}
+]},
+{id:'t2',title:'ein, eine, kein, keine',
+cards:[
+ {de:'ein Stuhl',en:'a chair',note:'ein is used for der and das nouns'},
+ {de:'eine Tasche',en:'a bag',note:'eine is used for die nouns'},
+ {de:'kein Tisch',en:'not a table',note:'kein works like ein'},
+ {de:'keine Lampe',en:'not a lamp',note:'keine is used for die nouns'}],
+items:[
+ {q:'Das ist ___ Stuhl. (That is a chair.)',o:['ein','eine'],a:'ein',g:'masculine (der)',rule:'der and das nouns take ein (no ending). die nouns take eine.',ex:'Das ist ein Stuhl.',mean:'Stuhl = chair'},
+ {q:'Das ist ___ Tasche. (That is a bag.)',o:['ein','eine'],a:'eine',g:'feminine (die)',rule:'die nouns take eine.',ex:'Das ist eine Tasche.',mean:'Tasche = bag'},
+ {q:'Das ist ___ Auto. (That is a car.)',o:['ein','eine'],a:'ein',g:'neuter (das)',rule:'das nouns take ein.',ex:'Das ist ein Auto.',mean:'Auto = car'},
+ {q:'Das ist ___ Apfel. (That is an apple.)',o:['ein','eine'],a:'ein',g:'masculine (der)',rule:'der nouns take ein. Only the die nouns get the -e.',ex:'Das ist ein Apfel.',mean:'Apfel = apple'},
+ {q:'Das ist ___ Stadt. (That is a city.)',o:['ein','eine'],a:'eine',g:'feminine (die)',rule:'Stadt is die, so it takes eine.',ex:'Das ist eine Stadt.',mean:'Stadt = city'},
+ {q:'Das ist ___ Tisch. (That is not a table.)',o:['kein','keine'],a:'kein',g:'masculine (der)',rule:'kein works like ein. der and das nouns take kein.',ex:'Das ist kein Tisch.',mean:'Tisch = table'},
+ {q:'Das ist ___ Lampe. (That is not a lamp.)',o:['kein','keine'],a:'keine',g:'feminine (die)',rule:'die nouns take keine.',ex:'Das ist keine Lampe.',mean:'Lampe = lamp'},
+ {q:'Das ist ___ Buch. (That is a book.) Type it.',fill:true,a:'ein',rule:'Buch is das, so it takes ein.',ex:'Das ist ein Buch.',mean:'Buch = book'}
+]},
+{id:'t3',title:'haben (to have)',
+cards:[
+ {de:'Ich habe Hunger.',en:'I am hungry.',note:'Hunger is a noun, so use haben'},
+ {de:'Du hast einen Bruder.',en:'You have a brother.',note:'der nouns change to einen after haben'},
+ {de:'Er hat eine Schwester.',en:'He has a sister.',note:'er/sie/es takes -t: hat'},
+ {de:'Wir haben Zeit.',en:'We have time.',note:'wir takes -en: haben'}],
+items:[
+ {q:'Du ___ einen Bruder. (You have a brother.)',o:['habe','hast','hat'],a:'hast',rule:'du takes -st: du hast.',ex:'Du hast einen Bruder.',mean:'haben = to have'},
+ {q:'Er ___ eine Schwester. (He has a sister.)',o:['habe','hast','hat'],a:'hat',rule:'er, sie and es take -t: hat.',ex:'Er hat eine Schwester.',mean:'Schwester = sister'},
+ {q:'Ich ___ Hunger. (I am hungry.)',o:['habe','hast','hat'],a:'habe',rule:'ich takes -e: habe. Hunger is a noun, so use haben, not sein.',ex:'Ich habe Hunger.',mean:'Hunger = hunger'},
+ {q:'Wir ___ Zeit. (We have time.)',o:['habe','haben','habt'],a:'haben',rule:'wir takes -en: haben.',ex:'Wir haben Zeit.',mean:'Zeit = time'},
+ {q:'Ihr ___ ein Auto. (You all have a car.)',o:['habt','habe','haben'],a:'habt',rule:'ihr takes -t: habt.',ex:'Ihr habt ein Auto.',mean:'Auto = car'},
+ {q:'Sie ___ Kopfschmerzen. (They have headaches.)',o:['habe','hat','haben'],a:'haben',rule:'sie (they) takes -en. Kopfschmerzen is plural, so there is no article.',ex:'Sie haben Kopfschmerzen.',mean:'Kopfschmerzen = headache'},
+ {q:'Ich habe ___ Hund. (I have a dog.)',o:['ein','einen','eine'],a:'einen',g:'masculine (der)',rule:'After haben, der nouns change to einen. Only der nouns change.',ex:'Ich habe einen Hund.',mean:'Hund = dog'},
+ {q:'Ich habe ___ Katze. (I have a cat.)',o:['ein','einen','eine'],a:'eine',g:'feminine (die)',rule:'die nouns stay eine after haben.',ex:'Ich habe eine Katze.',mean:'Katze = cat'}
+]},
+{id:'t4',title:'sein (to be)',
+cards:[
+ {de:'Ich bin müde.',en:'I am tired.',note:'ich = bin'},
+ {de:'Du bist nett.',en:'You are nice.',note:'du = bist'},
+ {de:'Das Haus ist groß.',en:'The house is big.',note:'one thing = ist'},
+ {de:'Die Häuser sind groß.',en:'The houses are big.',note:'more than one thing = sind'}],
+items:[
+ {q:'Ich ___ müde. (I am tired.)',o:['bin','bist','ist'],a:'bin',rule:'ich = bin.',ex:'Ich bin müde.',mean:'müde = tired'},
+ {q:'Du ___ nett. (You are nice.)',o:['bin','bist','ist'],a:'bist',rule:'du = bist.',ex:'Du bist nett.',mean:'nett = nice'},
+ {q:'Er ___ Lehrer. (He is a teacher.)',o:['bin','bist','ist'],a:'ist',g:'masculine (der Lehrer)',rule:'er takes ist. No article is used for jobs after sein.',ex:'Er ist Lehrer.',mean:'Lehrer = teacher'},
+ {q:'Wir ___ in Frankfurt. (We are in Frankfurt.)',o:['sind','seid','ist'],a:'sind',rule:'wir = sind.',ex:'Wir sind in Frankfurt.',mean:'Frankfurt = Frankfurt'},
+ {q:'Ihr ___ hungrig. (You all are hungry.)',o:['seid','sind','bist'],a:'seid',rule:'ihr = seid.',ex:'Ihr seid hungrig.',mean:'hungrig = hungry'},
+ {q:'Das Haus ___ groß. (The house is big.)',o:['ist','sind','bin'],a:'ist',rule:'One thing takes ist.',ex:'Das Haus ist groß.',mean:'Haus = house'},
+ {q:'Die Häuser ___ groß. (The houses are big.)',o:['sind','ist','bin'],a:'sind',rule:'More than one thing takes sind.',ex:'Die Häuser sind groß.',mean:'Häuser = houses'},
+ {q:'Sie ___ freundlich. (You are friendly, polite form.)',o:['bin','bist','sind'],a:'sind',rule:'Sie (capital S, polite you) always takes sind.',ex:'Sie sind freundlich.',mean:'freundlich = friendly'}
+]},
+{id:'t5',title:'Regular verbs (present tense)',
+cards:[
+ {de:'Ich wohne in Frankfurt.',en:'I live in Frankfurt.',note:'wohnen: stem wohn- + ich -e'},
+ {de:'Du lernst Deutsch.',en:'You learn German.',note:'du takes -st'},
+ {de:'Er trinkt Kaffee.',en:'He drinks coffee.',note:'er takes -t'},
+ {de:'Ihr macht das Frühstück.',en:'You all make breakfast.',note:'ihr takes -t'}],
+items:[
+ {q:'Ich ___ in Frankfurt. (wohnen = to live)',o:['wohne','wohnst','wohnt'],a:'wohne',rule:'Stem is wohn-. ich takes -e.',ex:'Ich wohne in Frankfurt.',mean:'wohnen = to live'},
+ {q:'Du ___ Deutsch. (lernen = to learn)',o:['lerne','lernst','lernt'],a:'lernst',rule:'du takes -st.',ex:'Du lernst Deutsch.',mean:'lernen = to learn'},
+ {q:'Er ___ Kaffee. (trinken = to drink)',o:['trinke','trinkst','trinkt'],a:'trinkt',rule:'er takes -t.',ex:'Er trinkt Kaffee.',mean:'trinken = to drink'},
+ {q:'Wir ___ Brot. (kaufen = to buy)',o:['kaufe','kaufen','kauft'],a:'kaufen',rule:'wir takes -en.',ex:'Wir kaufen Brot.',mean:'kaufen = to buy'},
+ {q:'Sie ___ im Büro. (arbeiten = to work)',o:['arbeitet','arbeiten','arbeite'],a:'arbeitet',rule:'Stems ending in -t add an extra -e- before -t: sie arbeitet.',ex:'Sie arbeitet im Büro.',mean:'Büro = office'},
+ {q:'Ihr ___ das Frühstück. (machen = to make)',o:['macht','machst','machen'],a:'macht',rule:'ihr takes -t.',ex:'Ihr macht das Frühstück.',mean:'Frühstück = breakfast'},
+ {q:'Ich ___ Musik. (hören = to listen to)',o:['höre','hörst','hört'],a:'höre',rule:'ich takes -e.',ex:'Ich höre Musik.',mean:'hören = to listen'},
+ {q:'Du ___ in Frankfurt. (wohnen) Type it.',fill:true,a:'wohnst',rule:'du takes -st.',ex:'Du wohnst in Frankfurt.',mean:'wohnen = to live'}
+]},
+{id:'t6',title:'Word order, questions and negation',
+cards:[
+ {de:'Heute lerne ich Deutsch.',en:'Today I learn German.',note:'The verb stays in position 2'},
+ {de:'Wo wohnst du?',en:'Where do you live?',note:'W-question, verb in position 2'},
+ {de:'Ich bin nicht müde.',en:'I am not tired.',note:'nicht goes before adjectives'},
+ {de:'Wie heißt du?',en:'What is your name?',note:'Literally: how are you called?'}],
+items:[
+ {q:'Heute ___ ich Deutsch. (Today I learn German.)',o:['lerne','lernst','lernen'],a:'lerne',rule:'Heute is position 1, so the verb must be in position 2.',ex:'Heute lerne ich Deutsch.',mean:'lernen = to learn'},
+ {q:'Wo ___ du? (Where do you live?)',o:['wohne','wohnst','wohnt'],a:'wohnst',rule:'In a W-question the verb is in position 2 and the subject comes after it.',ex:'Wo wohnst du?',mean:'wohnen = to live'},
+ {q:'Ich bin ___ müde. (I am not tired.)',o:['nicht','kein','keine'],a:'nicht',rule:'nicht negates verbs and adjectives like müde. kein is used for nouns.',ex:'Ich bin nicht müde.',mean:'nicht = not'},
+ {q:'Ich habe ___ Hund. (I do not have a dog.)',o:['kein','keinen','keine'],a:'keinen',g:'masculine (der)',rule:'kein follows the ein pattern. After haben, der nouns take keinen.',ex:'Ich habe keinen Hund.',mean:'Hund = dog'},
+ {q:'Wie ___ du? (What is your name?) Type it.',fill:true,a:'heißt',rule:'With du, heißen becomes heißt.',ex:'Wie heißt du?',mean:'heißen = to be called'},
+ {q:'Which pronoun means they (or she, for a small s)?',o:['er','sie','ihr'],a:'sie',rule:'sie with a small s means she or they. Sie with a capital S means polite you.',ex:'Sie sind nett. (They are nice.)',mean:'sie = she / they'},
+ {q:'Which you is polite, used with strangers and in job interviews?',o:['du','ihr','Sie'],a:'Sie',rule:'Sie (capital S) is polite you. Use it with strangers, officials and in interviews.',ex:'Sie sind sehr nett.',mean:'Sie = you (polite)'},
+ {q:'Heute ___ ich in Frankfurt. (Today I am in Frankfurt.)',o:['bin','bist','ist'],a:'bin',rule:'Heute is position 1, so the verb is in position 2: bin.',ex:'Heute bin ich in Frankfurt.',mean:'sein = to be'}
+]},
+{id:'t7',title:'Modal verbs and prepositions',
+cards:[
+ {de:'Ich kann Deutsch sprechen.',en:'I can speak German.',note:'The main verb goes to the end'},
+ {de:'Ich möchte einen Kaffee.',en:'I would like a coffee.',note:'möchten = would like'},
+ {de:'Das Buch ist auf dem Tisch.',en:'The book is on the table.',note:'auf = on'},
+ {de:'Ich fahre mit dem Bus.',en:'I go by bus.',note:'mit = with / by'}],
+items:[
+ {q:'Ich ___ Deutsch sprechen. (I can speak German.)',o:['kann','kannst','können'],a:'kann',rule:'The modal verb goes in position 2 and the main verb goes to the end.',ex:'Ich kann Deutsch sprechen.',mean:'können = can'},
+ {q:'Ich ___ einen Kaffee. (I would like a coffee.)',o:['möchte','möchtest','möchten'],a:'möchte',rule:'ich takes möchte, politely asking for something.',ex:'Ich möchte einen Kaffee.',mean:'möchten = would like'},
+ {q:'Du ___ Deutsch lernen. (You must learn German.)',o:['muss','musst','müssen'],a:'musst',rule:'du takes -st, and müssen loses its umlaut.',ex:'Du musst Deutsch lernen.',mean:'müssen = must'},
+ {q:'Er ___ kochen. (He can cook.)',o:['kann','können','kannst'],a:'kann',rule:'er takes kann.',ex:'Er kann kochen.',mean:'können = can'},
+ {q:'Das Buch ist ___ dem Tisch. (The book is on the table.)',o:['auf','in','mit'],a:'auf',rule:'auf = on, on top of. After auf, the dative article is dem.',ex:'Das Buch ist auf dem Tisch.',mean:'auf = on'},
+ {q:'Ich fahre ___ dem Bus. (I go by bus.)',o:['mit','in','an'],a:'mit',g:'masculine (der Bus)',rule:'mit = with / by. Use dem after mit for der and das nouns.',ex:'Ich fahre mit dem Bus.',mean:'Bus = bus'},
+ {q:'Die Lampe hängt ___ der Wand. (The lamp hangs on the wall.)',o:['an','auf','in'],a:'an',g:'feminine (die Wand)',rule:'an = on a vertical surface like a wall. After an, the dative article is der.',ex:'Die Lampe hängt an der Wand.',mean:'Wand = wall'},
+ {q:'Der Hund ist ___ Haus. (The dog is in the house.)',o:['im','in','ins'],a:'im',rule:'in + dem combines into im. It shows location.',ex:'Der Hund ist im Haus.',mean:'Haus = house'}
+]},
+{id:'t8',title:'Accusative and possessives',
+cards:[
+ {de:'Ich kaufe einen Tisch.',en:'I buy a table.',note:'Accusative: der changes to einen'},
+ {de:'Ich liebe meinen Hund.',en:'I love my dog.',note:'Accusative: mein changes to meinen'},
+ {de:'Das ist meine Mutter.',en:'That is my mother.',note:'die nouns: meine'},
+ {de:'Ich brauche mein Buch.',en:'I need my book.',note:'das nouns: mein stays the same'}],
+items:[
+ {q:'Ich kaufe ___ Tisch. (I buy a table.)',o:['ein','einen','eine'],a:'einen',g:'masculine (der)',rule:'Accusative (the object of the verb): der changes to einen.',ex:'Ich kaufe einen Tisch.',mean:'kaufen = to buy'},
+ {q:'Ich kaufe ___ Lampe. (I buy a lamp.)',o:['ein','einen','eine'],a:'eine',g:'feminine (die)',rule:'die nouns stay eine in the accusative.',ex:'Ich kaufe eine Lampe.',mean:'Lampe = lamp'},
+ {q:'Ich brauche ___ Buch. (I need a book.)',o:['ein','einen','eine'],a:'ein',g:'neuter (das)',rule:'das nouns stay ein in the accusative.',ex:'Ich brauche ein Buch.',mean:'brauchen = to need'},
+ {q:'Das ist ___ Vater. (That is my father.)',o:['mein','meinen','meine'],a:'mein',g:'masculine (der)',rule:'After sein (nominative), der nouns take mein without a change.',ex:'Das ist mein Vater.',mean:'Vater = father'},
+ {q:'Das ist ___ Mutter. (That is my mother.)',o:['mein','meinen','meine'],a:'meine',g:'feminine (die)',rule:'die nouns take meine.',ex:'Das ist meine Mutter.',mean:'Mutter = mother'},
+ {q:'Ich liebe ___ Hund. (I love my dog.)',o:['mein','meinen','meine'],a:'meinen',g:'masculine (der)',rule:'Accusative: the object of liebe. mein changes to meinen for der nouns.',ex:'Ich liebe meinen Hund.',mean:'Hund = dog'},
+ {q:'Ich brauche ___ Buch. (I need my book.)',o:['mein','meinen','meine'],a:'mein',g:'neuter (das)',rule:'das nouns keep mein in the accusative.',ex:'Ich brauche mein Buch.',mean:'Buch = book'},
+ {q:'Wo ist ___ Lampe? (Where is my lamp?)',o:['mein','meine','meinen'],a:'meine',g:'feminine (die)',rule:'die nouns take meine, here after ist.',ex:'Wo ist meine Lampe?',mean:'Lampe = lamp'}
+]},
+{id:'pron',title:'Pronouns (me, him, us, to me)',
+cards:[
+ {de:'ich, du, er, sie, es',en:'I, you, he, she, it',note:'Subject pronouns (nominative)'},
+ {de:'Er sieht mich.',en:'He sees me.',note:'Accusative: mich, dich, ihn, sie, es, uns, euch, Sie'},
+ {de:'Das Buch gehört mir.',en:'The book belongs to me.',note:'Dative: mir, dir, ihm, ihr, uns, euch, ihnen, Ihnen'},
+ {de:'Ich liebe ihn.',en:'I love him.',note:'er becomes ihn in the accusative'}],
+items:[
+ {q:'Er sieht ___. (He sees me.)',o:['mich','mir','ich'],a:'mich',rule:'Accusative object: mich. ich is the subject (I), mir is dative (to me).',ex:'Er sieht mich.',mean:'sehen = to see'},
+ {q:'Wir kennen ___. (We know him.)',o:['ihn','ihm','er'],a:'ihn',g:'masculine (er)',rule:'er (he) becomes ihn in the accusative.',ex:'Wir kennen ihn.',mean:'er = he'},
+ {q:'Das Buch gehört ___. (The book belongs to me.)',o:['mich','mir','ich'],a:'mir',rule:'gehören takes the dative: mir = to me.',ex:'Das Buch gehört mir.',mean:'gehören = to belong to'},
+ {q:'Ich helfe ___. (I help you, one friend.) Type it.',fill:true,a:'dir',rule:'helfen takes the dative. du becomes dir.',ex:'Ich helfe dir.',mean:'helfen = to help'},
+ {q:'Which pronoun is the subject for "they"?',o:['sie','ihr','ihn'],a:'sie',rule:'sie (small s) means they or she. As the subject it is nominative.',ex:'Sie spielen. (They play.)',mean:'sie = they / she'},
+ {q:'Die Kinder kennen ___. (The children know us.)',o:['uns','wir','ihnen'],a:'uns',rule:'wir (we) becomes uns in the accusative.',ex:'Die Kinder kennen uns.',mean:'kennen = to know'},
+ {q:'Ich sehe ___. (I see you, polite form.)',o:['Sie','Ihnen','Ihr'],a:'Sie',rule:'Polite Sie stays Sie in the accusative. Capital S is always polite.',ex:'Ich sehe Sie.',mean:'Sie = you (polite)'},
+ {q:'Ich gebe ___ das Buch. (I give him the book.)',o:['ihm','ihn','er'],a:'ihm',rule:'geben: the person takes the dative (ihm = to him), the thing takes the accusative.',ex:'Ich gebe ihm das Buch.',mean:'geben = to give'}
+]},
+{id:'gr',title:'Greetings and everyday phrases',
+cards:[
+ {de:'Guten Morgen!',en:'Good morning!',note:'Use until about 11:00'},
+ {de:'Guten Tag! Guten Abend!',en:'Good day! Good evening!',note:'Guten Tag in the afternoon'},
+ {de:'Wie geht es Ihnen? / Wie geht es dir?',en:'How are you? (polite / informal)',note:'Ihnen = polite, dir = informal'},
+ {de:'Danke! Bitte! Entschuldigung!',en:'Thank you! Please! Excuse me!',note:'Basic politeness'}],
+items:[
+ {q:'What do you say in the morning? (Good morning)',o:['Guten Morgen','Gute Nacht','Auf Wiedersehen'],a:'Guten Morgen',rule:'Guten Morgen is used until about 11:00.',ex:'Guten Morgen, Herr Schmidt!',mean:'Morgen = morning'},
+ {q:'What do you say when leaving? (Goodbye, polite)',o:['Tschüss','Auf Wiedersehen','Gute Nacht'],a:'Auf Wiedersehen',rule:'Auf Wiedersehen = goodbye (polite). Tschüss = bye (informal).',ex:'Auf Wiedersehen, Frau Müller!',mean:'Wiedersehen = seeing again'},
+ {q:'How do you say thank you? Type it.',fill:true,a:'Danke',rule:'Danke = thank you. Danke schön is more polite.',ex:'Danke schön!',mean:'Danke = thank you'},
+ {q:'Wie ___ es dir? (How are you? informal)',o:['geht','gehst','gehen'],a:'geht',rule:'Wie geht es dir? is the informal question.',ex:'Wie geht es dir?',mean:'gehen = to go / to be (of health)'},
+ {q:'Ich komme ___ Indien. (I come from India.)',o:['aus','in','von'],a:'aus',rule:'aus = from (origin). Ich komme aus Indien.',ex:'Ich komme aus Indien.',mean:'aus = from / out of'},
+ {q:'Es tut mir ___. (I am sorry.)',o:['leid','gut','müde'],a:'leid',rule:'Es tut mir leid = I am sorry.',ex:'Es tut mir leid.',mean:'leid = sorry'},
+ {q:'Which phrase means "Pardon?" or "Could you repeat?"',o:['Wie bitte?','Wer bitte?','Was bitte?'],a:'Wie bitte?',rule:'Wie bitte? asks someone to repeat.',ex:'Wie bitte? Ich verstehe nicht.',mean:'verstehen = to understand'},
+ {q:'Ich spreche ___ Deutsch. (I speak a little German.) Type it.',fill:true,a:'ein bisschen',rule:'ein bisschen = a little.',ex:'Ich spreche ein bisschen Deutsch.',mean:'bisschen = a little'}
+]},
+{id:'nu',title:'Numbers',
+cards:[
+ {de:'eins, zwei, drei',en:'one, two, three',note:'1, 2, 3'},
+ {de:'zehn, elf, zwölf',en:'ten, eleven, twelve',note:'zwölf has no -n'},
+ {de:'zwanzig, dreißig',en:'twenty, thirty',note:'Note the spelling: zwanzig, dreißig'},
+ {de:'hundert',en:'one hundred',note:'zweihundert = 200'}],
+items:[
+ {q:'What is "seven" in German?',o:['sieben','acht','neun'],a:'sieben',rule:'sieben = 7.',ex:'Ich habe sieben Bücher.',mean:'Buch = book (plural Bücher)'},
+ {q:'What is "eleven" in German?',o:['zehn','elf','zwölf'],a:'elf',rule:'elf = 11.',ex:'Der Bus kommt um elf.',mean:'Bus = bus'},
+ {q:'What is "twenty" in German? Type it.',fill:true,a:'zwanzig',rule:'zwanzig = 20. Spell it with -zig.',ex:'Ich bin zwanzig Jahre alt.',mean:'Jahre = years'},
+ {q:'Es ist ___ Uhr. (It is 3 o\'clock.)',o:['drei','dreizehn','dreißig'],a:'drei',rule:'Uhr = o\'clock. The number goes before Uhr.',ex:'Es ist drei Uhr.',mean:'Uhr = clock / o\'clock'},
+ {q:'Which number is 100?',o:['hundert','tausend','zehn'],a:'hundert',rule:'hundert = 100. tausend = 1000.',ex:'Das kostet hundert Euro.',mean:'hundert = hundred'},
+ {q:'What is "thirty" in German?',o:['dreißig','dreizehn','dreizig'],a:'dreißig',rule:'dreißig = 30. Note the ß.',ex:'Ich bin dreißig.',mean:'dreißig = thirty'},
+ {q:'Ich bin ___ Jahre alt. (I am 12 years old.) Type it.',fill:true,a:'zwölf',rule:'zwölf = 12. It has no -n at the end.',ex:'Ich bin zwölf Jahre alt.',mean:'zwölf = twelve'},
+ {q:'Ich habe ___ Euro. (I have 5 euros.)',o:['fünf','fünfzehn','vier'],a:'fünf',rule:'fünf = 5. fünfzehn = 15.',ex:'Ich habe fünf Euro.',mean:'Euro = euro'}
+]},
+{id:'qw',title:'Question words (W-Fragen)',
+cards:[
+ {de:'Wer? Was?',en:'Who? What?',note:'Wer = person. Was = thing or activity.'},
+ {de:'Wo? Wohin?',en:'Where? Where to?',note:'Wo = location. Wohin = direction.'},
+ {de:'Wann? Wie?',en:'When? How?',note:'Wann = time. Wie = manner or state.'},
+ {de:'Woher? Warum?',en:'Where from? Why?',note:'Woher = origin. Warum = reason.'}],
+items:[
+ {q:'Wo ___ du jetzt? (Where are you now?) Type it.',fill:true,a:'bist',rule:'Wo asks about a place. With du, sein is bist.',ex:'Wo bist du jetzt?',mean:'sein = to be'},
+ {q:'Woher ___ du? (Where do you come from?)',o:['kommst','kommt','kommen'],a:'kommst',rule:'Woher asks where someone comes from. kommen: du kommst.',ex:'Woher kommst du?',mean:'kommen = to come'},
+ {q:'Wohin ___ du? (Where are you going?)',o:['gehst','geht','gehe'],a:'gehst',rule:'Wohin asks about direction. gehen: du gehst.',ex:'Wohin gehst du?',mean:'gehen = to go'},
+ {q:'Wer ___ das? (Who is that?)',o:['ist','bist','sind'],a:'ist',rule:'Wer asks about a person. das is singular, so ist.',ex:'Wer ist das?',mean:'Wer = who'},
+ {q:'Wann ___ du Zeit? (When do you have time?)',o:['hast','hat','habe'],a:'hast',rule:'Wann asks about time. With du, haben is hast.',ex:'Wann hast du Zeit?',mean:'Zeit = time'},
+ {q:'Was ___ du heute? (What are you doing today?)',o:['machst','macht','mache'],a:'machst',rule:'Was asks about a thing or an activity. machen: du machst.',ex:'Was machst du heute?',mean:'machen = to do'},
+ {q:'Wie ___ das Wetter? (How is the weather?)',o:['ist','bist','sind'],a:'ist',rule:'Wie asks how something is. das Wetter is singular, so ist.',ex:'Wie ist das Wetter?',mean:'Wetter = weather'},
+ {q:'Warum ___ du müde? (Why are you tired?) Type it.',fill:true,a:'bist',rule:'Warum asks for the reason. With du, sein is bist.',ex:'Warum bist du müde?',mean:'Warum = why'}
+]},
+{id:'sv',title:'Separable verbs',
+cards:[
+ {de:'Ich stehe um sieben auf.',en:'I get up at seven.',note:'aufstehen: the prefix auf goes to the end'},
+ {de:'Ich kaufe heute ein.',en:'I shop today.',note:'einkaufen: ein goes to the end'},
+ {de:'Wir kommen um acht an.',en:'We arrive at eight.',note:'ankommen: an goes to the end'},
+ {de:'Du räumst das Zimmer auf.',en:'You tidy the room.',note:'aufräumen: auf goes to the end'}],
+items:[
+ {q:'Ich stehe um sieben ___. (I get up at seven.) Prefix of aufstehen.',o:['auf','an','ein'],a:'auf',rule:'aufstehen splits. The verb stehe goes to position 2, auf goes to the end.',ex:'Ich stehe um sieben auf.',mean:'aufstehen = to get up'},
+ {q:'Ich ___ heute ein. (I shop today.) Main part of einkaufen.',o:['kaufe','kaufst','einkaufe'],a:'kaufe',rule:'The main part kaufe goes to position 2. The prefix ein goes to the end.',ex:'Ich kaufe heute ein.',mean:'einkaufen = to shop'},
+ {q:'Wir kommen um acht ___. (We arrive at eight.) Type the prefix.',fill:true,a:'an',rule:'ankommen: the prefix an goes to the end.',ex:'Wir kommen um acht an.',mean:'ankommen = to arrive'},
+ {q:'Which sentence is correct? (I get up at seven.)',o:['Ich stehe um sieben auf.','Ich auf stehe um sieben.','Ich stehe auf um sieben.'],a:'Ich stehe um sieben auf.',rule:'The prefix goes to the end of the sentence.',ex:'Ich stehe um sieben auf.',mean:'aufstehen = to get up'},
+ {q:'Ich ___ das Zimmer ___. (I tidy the room.) Type both words.',fill:true,a:'räume auf',rule:'aufräumen: räume goes to position 2, auf goes to the end.',ex:'Ich räume das Zimmer auf.',mean:'aufräumen = to tidy up'},
+ {q:'Wann ___ der Zug ___? (When does the train leave?) Type both words.',fill:true,a:'fährt ab',rule:'abfahren: fährt goes to position 2, ab goes to the end.',ex:'Wann fährt der Zug ab?',mean:'abfahren = to depart'},
+ {q:'Ich ___ dich ___. (I call you.) Type both words.',fill:true,a:'rufe an',rule:'anrufen: rufe goes to position 2, an goes to the end.',ex:'Ich rufe dich an.',mean:'anrufen = to call (by phone)'},
+ {q:'Which prefix goes to the end? "Ich ___ um acht ___." (I wake up at eight.) Prefix of aufwachen.',o:['auf','an','ein'],a:'auf',rule:'aufwachen: wache goes to position 2, auf goes to the end.',ex:'Ich wache um acht auf.',mean:'aufwachen = to wake up'}
+]},
+{id:'pr',title:'Prepositions (in, auf, mit, bei)',
+cards:[
+ {de:'in, an, auf, unter, über, neben, vor, hinter, zwischen',en:'in, at / on, on, under, over, next to, in front of, behind, between',note:'Two-way: Wo? = dative. Wohin? = accusative.'},
+ {de:'Das Buch liegt auf dem Tisch.',en:'The book lies on the table.',note:'Wo? (location) = dative: dem Tisch'},
+ {de:'Ich lege das Buch auf den Tisch.',en:'I put the book on the table.',note:'Wohin? (direction) = accusative: den Tisch'},
+ {de:'Ich fahre mit dem Bus. Ich wohne bei meiner Mutter.',en:'I go by bus. I live with my mother.',note:'mit, bei, aus, zu, nach, von always take the dative'}],
+items:[
+ {q:'Das Buch liegt auf ___ Tisch. (The book lies on the table.)',o:['dem','den','der'],a:'dem',rule:'Wo? (location) with auf = dative: dem Tisch.',ex:'Das Buch liegt auf dem Tisch.',mean:'liegen = to lie'},
+ {q:'Ich lege das Buch auf ___ Tisch. (I put the book on the table.)',o:['den','dem','der'],a:'den',rule:'Wohin? (direction) with auf = accusative: den Tisch.',ex:'Ich lege das Buch auf den Tisch.',mean:'legen = to put'},
+ {q:'Ich wohne ___ meiner Mutter. (I live with my mother.)',o:['bei','zu','nach'],a:'bei',rule:'bei = at / with a person. Always dative: meiner Mutter.',ex:'Ich wohne bei meiner Mutter.',mean:'bei = at / with'},
+ {q:'Ich fahre ___ Frankfurt. (I go to Frankfurt.)',o:['nach','mit','von'],a:'nach',rule:'nach is used for cities and countries without an article.',ex:'Ich fahre nach Frankfurt.',mean:'nach = to (city, country)'},
+ {q:'Der Hund liegt ___ dem Sofa. (The dog lies next to the sofa.)',o:['neben','zwischen','unter'],a:'neben',rule:'neben = next to. Wo? = dative: dem Sofa.',ex:'Der Hund liegt neben dem Sofa.',mean:'neben = next to'},
+ {q:'Ich stelle die Tasse unter ___ Tisch. (I put the cup under the table.)',o:['den','dem','der'],a:'den',rule:'unter + Wohin? (direction) = accusative: den Tisch.',ex:'Ich stelle die Tasse unter den Tisch.',mean:'stellen = to place'},
+ {q:'Ich komme ___ dem Haus. (I come out of the house.)',o:['aus','zu','nach'],a:'aus',rule:'aus = out of / from. Always dative: dem Haus.',ex:'Ich komme aus dem Haus.',mean:'aus = out of / from'},
+ {q:'Ich gehe ___ Schule. (I go to school.)',o:['zur','nach','bei'],a:'zur',rule:'zu + der = zur. Schule is die, so the dative is der Schule: zur Schule.',ex:'Ich gehe zur Schule.',mean:'zu = to (person, place)'}
+]},
+{id:'sb',title:'Sentence builder (word order)',
+cards:[
+ {de:'Heute | lerne | ich | Deutsch.',en:'Today I learn German.',note:'Verb in position 2, after Heute'},
+ {de:'Ich | kaufe | einen Tisch.',en:'I buy a table.',note:'Subject, verb, object'},
+ {de:'Ich | kann | Deutsch | sprechen.',en:'I can speak German.',note:'Modal in position 2, main verb at the end'},
+ {de:'Ich | stehe | um sieben | auf.',en:'I get up at seven.',note:'The prefix goes to the end'}],
+items:[
+ {q:'Which sentence is correct? (Today I learn German.)',o:['Heute ich lerne Deutsch.','Heute lerne ich Deutsch.','Heute lernen ich Deutsch.'],a:'Heute lerne ich Deutsch.',rule:'Verb in position 2: Heute (1), lerne (2), ich (3).',ex:'Heute lerne ich Deutsch.',mean:'lernen = to learn'},
+ {q:'Which sentence is correct? (I see my dog.)',o:['Ich sehe meinen Hund.','Ich sehe mein Hund.','Ich sehe meine Hund.'],a:'Ich sehe meinen Hund.',rule:'Hund is der, and it is the object, so accusative: meinen.',ex:'Ich sehe meinen Hund.',mean:'sehen = to see'},
+ {q:'Which sentence is correct? (I can speak German.)',o:['Ich sprechen kann Deutsch.','Ich kann Deutsch sprechen.','Ich kann sprechen Deutsch.'],a:'Ich kann Deutsch sprechen.',rule:'Modal in position 2, main verb at the end.',ex:'Ich kann Deutsch sprechen.',mean:'können = can'},
+ {q:'Which question is correct? (Do you learn German?)',o:['Lernst du Deutsch?','Lernen du Deutsch?','Du Deutsch lernst?'],a:'Lernst du Deutsch?',rule:'Yes/no question: verb first, then the subject.',ex:'Lernst du Deutsch?',mean:'lernen = to learn'},
+ {q:'Which sentence is correct? (I get up at seven.)',o:['Ich stehe um sieben auf.','Ich auf stehe um sieben.','Ich stehe auf um sieben.'],a:'Ich stehe um sieben auf.',rule:'The prefix goes to the end.',ex:'Ich stehe um sieben auf.',mean:'aufstehen = to get up'},
+ {q:'Which sentence is correct? (I live in Frankfurt.)',o:['Ich wohne in Frankfurt.','Ich in Frankfurt wohne.','Ich wohne Frankfurt in.'],a:'Ich wohne in Frankfurt.',rule:'Verb in position 2. The place comes after the verb.',ex:'Ich wohne in Frankfurt.',mean:'wohnen = to live'},
+ {q:'Which sentence is correct? (I do not have a dog.)',o:['Ich habe keinen Hund.','Ich habe kein Hund.','Ich habe keine Hund.'],a:'Ich habe keinen Hund.',rule:'Hund is der, and it is the object: keinen.',ex:'Ich habe keinen Hund.',mean:'Hund = dog'},
+ {q:'Which question is correct? (Where do you live?)',o:['Wo wohnst du?','Wo du wohnst?','Wo wohnt du?'],a:'Wo wohnst du?',rule:'W-question: question word, verb in position 2, then the subject.',ex:'Wo wohnst du?',mean:'wohnen = to live'}
+]}
+];
+const ORDER=['t1','t2','t3','t4','pron','gr','nu','t5','qw','t6','t7','t8','sv','pr','sb'];
+TOPICS.sort((a,b)=>ORDER.indexOf(a.id)-ORDER.indexOf(b.id));
+
+// ---------- helpers ----------
+let POP=[];
+let renderedAt=0;
+function render(html){
+  app.innerHTML=html;
+  renderedAt=Date.now();
+  window.scrollTo(0,0);
+}
+function updateHeader(){
+  const d=TOPICS.filter(t=>S.done[t.id]).length;
+  $('prog').textContent=`${d} of ${TOPICS.length} topics finished`;
+  $('pbar').style.width=(d/TOPICS.length*100)+'%';
+}
+function say(t){
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t);
+    u.lang='de-DE';u.rate=0.85;
+    speechSynthesis.speak(u);
+  }catch(e){alert('Audio is not available on this device.');}
+}
+
+// ---------- screens ----------
+function home(){
+  updateHeader();
+  render(`<p class="muted">Work in any order. Finishing a quiz marks the topic as finished. You can retake any topic.</p>`+
+    TOPICS.map((t,i)=>{
+      const st=S.done[t.id]?'Finished':'Not finished yet';
+      const best=S.best[t.id]!=null?` · best ${S.best[t.id]}/5`:'';
+      return `<div class="card topic"><div><b>${i+1}. ${t.title}</b><div class="muted">${st}${best}</div></div>`+
+        `<div><button class="pri" data-act="lesson" data-arg="${i}">Learn</button><button data-act="quiz" data-arg="${i}">Quiz</button></div></div>`;
+    }).join(''));
+}
+
+let L={ti:0,c:0};
+function lessonView(){
+  const t=TOPICS[L.ti];const c=t.cards[L.c];
+  const last=L.c===t.cards.length-1;
+  render(
+    `<p class="muted">${t.title} · card ${L.c+1} of ${t.cards.length}</p>`+
+    `<div class="card" style="min-height:220px;text-align:center" id="card">`+
+      `<div class="big">${c.de}</div><div>${c.en}</div><p class="muted">${c.note}</p>`+
+      `<button data-act="listen" data-arg="${c.de}">Listen</button>`+
+    `</div>`+
+    `<div class="row"><button data-act="step" data-arg="-1" ${L.c===0?'disabled':''}>Back</button>`+
+    (last?`<button class="pri" data-act="quiz" data-arg="${L.ti}">Take the quiz</button>`
+         :`<button class="pri" data-act="step" data-arg="1">Next</button>`)+
+    `</div><p><button data-act="home">Topics</button></p>`);
+  attachSwipe();
+}
+function attachSwipe(){
+  const card=$('card');if(!card)return;
+  let x0=0;
+  card.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;},{passive:true});
+  card.addEventListener('touchend',e=>{
+    const dx=e.changedTouches[0].clientX-x0;
+    if(dx<-50)act('step','1');else if(dx>50)act('step','-1');
+  },{passive:true});
+}
+
+// ---------- quiz ----------
+let SES=null;
+function makeQuiz(t,n){
+  const recent=new Set(S.recent);
+  let pool=t.items.filter(it=>!recent.has(t.id+'|'+it.q));
+  if(pool.length<n)pool=t.items.slice();
+  pool=shuffle(pool).slice(0,n);
+  pool.forEach(it=>S.recent.push(t.id+'|'+it.q));
+  S.recent=S.recent.slice(-60);
+  save();
+  return pool.map(it=>{
+    POP.push(it);
+    return {it,opts:it.o?shuffle(it.o):null,pi:POP.length-1};
+  });
+}
+function buildQuiz(ti){
+  return {ti,qs:makeQuiz(TOPICS[ti],5),i:0,score:0,answered:false,picked:null,correct:false};
+}
+function startQuiz(list,skill){
+  SES={list,cur:0,results:[],skill};
+  SES.q=buildQuiz(SES.list[SES.cur]);
+  quizView();
+}
+function quizView(){
+  const Q=SES.q;const t=TOPICS[Q.ti];const x=Q.qs[Q.i];const it=x.it;
+  const pos=`${SES.skill?`Skill test quiz ${SES.cur+1} of ${SES.list.length} · `:''}${t.title} · question ${Q.i+1} of ${Q.qs.length}`;
+  let body='';
+  if(it.fill){
+    body=`<input type="text" id="ans" ${Q.answered?'disabled':''} placeholder="Type your answer" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">`+
+      (Q.answered?'':`<div id="ferr" class="fb-bad"></div><button class="pri" data-act="check">Check</button>`);
+  }else{
+    body=x.opts.map((o,k)=>{
+      let c='';
+      if(Q.answered){if(o===it.a)c='ok';else if(o===Q.picked)c='bad';}
+      return `<button class="opt ${c}" data-act="pick" data-arg="${k}" ${Q.answered?'disabled':''}>${o}</button>`;
+    }).join('');
+  }
+  let fb='';
+  if(Q.answered){
+    fb=(Q.correct?`<p class="fb-ok"><b>Correct!</b></p>`:`<p class="fb-bad">Not quite. The answer is <b>${it.a}</b>.</p>`)+
+       `<p class="muted">${it.rule}</p>`+
+       `<div class="row"><button data-act="explain" data-arg="${x.pi}">Explain</button>`+
+       `<button class="pri" data-act="next">${Q.i<Q.qs.length-1?'Next':'See result'}</button></div>`;
+  }else{
+    fb=`<div class="row"><span></span><button data-act="explain" data-arg="${x.pi}">Explain</button></div>`;
+  }
+  render(`<p class="muted">${pos}</p><div class="card"><h2 style="font-size:18px;margin:0 0 12px">${it.q}</h2>${body}${fb}</div>`);
+  if(it.fill&&!Q.answered){
+    const inp=$('ans');
+    if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter')act('check');});
+  }
+}
+function answerQ(value,isCorrect){
+  const Q=SES.q;
+  Q.answered=true;Q.picked=value;Q.correct=isCorrect;
+  if(isCorrect)Q.score++;
+  quizView();
+}
+function pick(k){
+  const Q=SES.q;if(Q.answered)return;
+  const x=Q.qs[Q.i];
+  const o=x.opts[k];
+  answerQ(o,o===x.it.a);
+}
+function check(){
+  const Q=SES.q;if(Q.answered)return;
+  const x=Q.qs[Q.i];
+  const inp=$('ans');
+  const v=inp?inp.value:'';
+  if(!v.trim()){const e=$('ferr');if(e)e.textContent='Type an answer first.';return;}
+  answerQ(v,norm(v)===norm(x.it.a));
+}
+function next(){
+  const Q=SES.q;
+  Q.i++;
+  Q.answered=false;Q.picked=null;Q.correct=false;
+  if(Q.i<Q.qs.length)quizView();else finishQuiz();
+}
+function finishQuiz(){
+  const Q=SES.q;const t=TOPICS[Q.ti];const n=Q.qs.length;
+  const pass=Q.score>=Math.ceil(n*0.6);
+  S.best[t.id]=Math.max(S.best[t.id]||0,Q.score);
+  S.done[t.id]=true;
+  save();
+  SES.results.push({title:t.title,score:Q.score,n,pass});
+  resultView(pass);
+}
+function resultView(pass){
+  const Q=SES.q;const t=TOPICS[Q.ti];
+  const rev=Q.qs.map((x,k)=>
+    `<div class="card"><b>${k+1}. ${x.it.q}</b><div class="muted">Answer: ${x.it.a}</div>`+
+    `<button data-act="explain" data-arg="${x.pi}">Explain</button></div>`).join('');
+  const last=SES.cur>=SES.list.length-1;
+  let nav;
+  if(!last)nav=`<button class="pri" data-act="nextquiz">Next quiz</button>`;
+  else if(SES.skill)nav=`<button class="pri" data-act="skillsum">See skill test result</button>`;
+  else nav=`<button class="pri" data-act="quiz" data-arg="${Q.ti}">Try again</button>`;
+  render(
+    `<div class="card"><h2 style="font-size:20px;margin:0">${t.title}: ${Q.score} of ${Q.qs.length}</h2>`+
+    `<p class="${pass?'fb-ok':'fb-bad'}">${pass?'Topic finished.':'Topic finished. Retake it any time to score higher.'}</p></div>`+
+    rev+`<div class="row">${nav}<button data-act="home">Topics</button></div>`);
+}
+function skillTest(){
+  const done=TOPICS.map((t,i)=>i).filter(i=>S.done[TOPICS[i].id]);
+  if(!done.length){
+    render(`<div class="card">Finish at least one topic quiz first, then come back here.</div><button data-act="home">Topics</button>`);
+    return;
+  }
+  startQuiz(done,true);
+}
+function skillSummary(){
+  const R=SES.results;
+  const passed=R.filter(r=>r.pass).length;
+  const pts=R.reduce((a,r)=>a+r.score,0);
+  const tot=R.reduce((a,r)=>a+r.n,0);
+  render(
+    `<div class="card"><h2 style="font-size:20px;margin:0 0 8px">Skill test result</h2>`+
+    `<p>${passed} of ${R.length} topic quizzes passed.</p><p>Total points: ${pts} of ${tot}.</p></div>`+
+    R.map(r=>`<div class="card topic"><span>${r.title}</span><span class="${r.pass?'fb-ok':'fb-bad'}">${r.score}/${r.n}</span></div>`).join('')+
+    `<button class="pri" data-act="home">Topics</button>`);
+}
+
+// ---------- nouns and verbs reference ----------
+const NOUNS=[
+['der','Tisch','table','Tische'],['der','Stuhl','chair','Stühle'],['der','Hund','dog','Hunde'],
+['der','Lehrer','teacher','Lehrer'],['der','Bruder','brother','Brüder'],['der','Vater','father','Väter'],
+['der','Apfel','apple','Äpfel'],['der','Bus','bus','Busse'],['der','Name','name','Namen'],
+['der','Hunger','hunger','no plural'],['der','Kaffee','coffee','no plural'],
+['die','Lampe','lamp','Lampen'],['die','Katze','cat','Katzen'],['die','Tasche','bag','Taschen'],
+['die','Stadt','city','Städte'],['die','Wohnung','flat','Wohnungen'],['die','Schwester','sister','Schwestern'],
+['die','Mutter','mother','Mütter'],['die','Zeit','time','Zeiten'],['die','Wand','wall','Wände'],
+['die','Musik','music','usually no plural'],['die','Kopfschmerzen','headache','plural only'],
+['das','Buch','book','Bücher'],['das','Fenster','window','Fenster'],['das','Haus','house','Häuser'],
+['das','Auto','car','Autos'],['das','Brot','bread','Brote'],['das','Mädchen','girl','Mädchen'],
+['das','Kind','child','Kinder'],['das','Frühstück','breakfast','Frühstücke'],['das','Büro','office','Büros']
+];
+const VERBS_REF=[
+{v:'sein',m:'to be',f:['bin','bist','ist','sind','seid','sind'],note:'Irregular. Learn by heart.'},
+{v:'haben',m:'to have',f:['habe','hast','hat','haben','habt','haben'],note:'Irregular.'},
+{v:'wohnen',m:'to live',f:['wohne','wohnst','wohnt','wohnen','wohnt','wohnen']},
+{v:'lernen',m:'to learn',f:['lerne','lernst','lernt','lernen','lernt','lernen']},
+{v:'trinken',m:'to drink',f:['trinke','trinkst','trinkt','trinken','trinkt','trinken']},
+{v:'kaufen',m:'to buy',f:['kaufe','kaufst','kauft','kaufen','kauft','kaufen']},
+{v:'arbeiten',m:'to work',f:['arbeite','arbeitest','arbeitet','arbeiten','arbeitet','arbeiten'],note:'Extra -e- before -st, -t and -et.'},
+{v:'machen',m:'to make, to do',f:['mache','machst','macht','machen','macht','machen']},
+{v:'hören',m:'to hear, to listen',f:['höre','hörst','hört','hören','hört','hören']},
+{v:'heißen',m:'to be called',f:['heiße','heißt','heißt','heißen','heißt','heißen'],note:'Ich heiße ... (My name is ...)'},
+{v:'können',m:'can, to be able to',f:['kann','kannst','kann','können','könnt','können'],note:'Modal verb. The main verb goes to the end.'},
+{v:'möchten',m:'would like to',f:['möchte','möchtest','möchte','möchten','möchtet','möchten'],note:'Modal verb.'},
+{v:'müssen',m:'must, to have to',f:['muss','musst','muss','müssen','müsst','müssen'],note:'Modal verb.'},
+{v:'brauchen',m:'to need',f:['brauche','brauchst','braucht','brauchen','braucht','brauchen']},
+{v:'lieben',m:'to love',f:['liebe','liebst','liebt','lieben','liebt','lieben']},
+{v:'sprechen',m:'to speak',f:['spreche','sprichst','spricht','sprechen','sprecht','sprechen'],note:'Irregular: e changes to i in du and er/sie/es.'},
+{v:'fahren',m:'to drive, to go by vehicle',f:['fahre','fährst','fährt','fahren','fahrt','fahren'],note:'Irregular: a changes to ä in du and er/sie/es.'},
+{v:'kochen',m:'to cook',f:['koche','kochst','kocht','kochen','kocht','kochen']},
+{v:'hängen',m:'to hang',f:['hänge','hängst','hängt','hängen','hängt','hängen']}
+];
+function nounsView(){
+  const gcls={der:'#185FA5',die:'#993556',das:'#3B6D11'};
+  render(`<p class="muted">Learn each noun with its article. In the plural, der, die and das all become die.</p>`+
+    `<div class="card" style="padding:4px 8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15px">`+
+    `<tr><th style="text-align:left;padding:6px">Article</th><th style="text-align:left;padding:6px">Noun</th><th style="text-align:left;padding:6px">Meaning</th><th style="text-align:left;padding:6px">Plural</th></tr>`+
+    NOUNS.map(n=>`<tr style="border-top:1px solid var(--line)"><td style="padding:6px;color:${gcls[n[0]]}">${n[0]}</td><td style="padding:6px">${n[1]}</td><td style="padding:6px">${n[2]}</td><td style="padding:6px">${n[3]}</td></tr>`).join('')+
+    `</table></div><button data-act="home">Topics</button>`);
+}
+function caseSection(){
+  return `<div class="card"><h2 style="font-size:18px;margin:0 0 6px">Cases after verbs</h2>`+
+  `<p class="muted">Most verbs take an object in the accusative: der → den, ein → einen, mein → meinen, and die/das stay the same. A few verbs take the dative: der → dem, ein → einem, mein → meinem, die → der, eine → einer.</p>`+
+  `<b>Accusative verbs</b><ul style="margin:4px 0 10px;padding-left:20px">`+
+  `<li>haben: Ich habe <b>einen</b> Hund.</li>`+
+  `<li>kaufen: Ich kaufe <b>einen</b> Tisch.</li>`+
+  `<li>brauchen: Ich brauche <b>ein</b> Buch.</li>`+
+  `<li>lieben: Ich liebe <b>meinen</b> Hund.</li>`+
+  `<li>trinken, hören, machen, lernen, möchten: Ich möchte <b>einen</b> Kaffee.</li>`+
+  `<li>sprechen: Ich spreche <b>Deutsch</b>. (no article needed)</li></ul>`+
+  `<b>Dative verbs</b><ul style="margin:4px 0 10px;padding-left:20px">`+
+  `<li>helfen: Ich helfe <b>dem</b> Lehrer.</li>`+
+  `<li>danken: Ich danke <b>dir</b>. (dir is the dative of du)</li>`+
+  `<li>gehören: Das Auto gehört <b>mir</b>. (mir = to me)</li>`+
+  `<li>gefallen: Das Buch gefällt <b>mir</b>.</li>`+
+  `<li>schmecken: Der Kaffee schmeckt <b>mir</b>.</li></ul>`+
+  `<b>Pronouns</b><table style="width:100%;font-size:15px;margin-top:4px">`+
+  `<tr><td class="muted" style="padding:3px 4px">Accusative</td><td style="padding:3px 4px">mich, dich, ihn / sie / es, uns, euch, sie / Sie</td></tr>`+
+  `<tr><td class="muted" style="padding:3px 4px">Dative</td><td style="padding:3px 4px">mir, dir, ihm / ihr / ihm, uns, euch, ihnen / Ihnen</td></tr></table>`+
+  `<p class="muted">Verbs without an object, such as wohnen, and sein with a noun after it, use the nominative: Ich wohne in Frankfurt. Ich bin Lehrer.</p></div>`;
+}
+function verbsView(){
+  const P=['ich','du','er / sie / es','wir','ihr','sie / Sie'];
+  render(`<p class="muted">Present tense forms.</p>`+
+    VERBS_REF.map(x=>`<div class="card"><b style="font-size:18px">${x.v}</b><div class="muted">${x.m}</div>`+
+      `<table style="width:100%;font-size:15px;margin-top:6px">${P.map((p,i)=>`<tr><td class="muted" style="padding:3px 4px;width:40%">${p}</td><td style="padding:3px 4px">${x.f[i]}</td></tr>`).join('')}</table>`+
+      (x.note?`<p class="muted">${x.note}</p>`:'')+`</div>`).join('')+
+    caseSection()+
+    `<button data-act="home">Topics</button>`);
+}
+
+// ---------- grammar notes ----------
+function notesView(){
+  const box=(title,body)=>`<div class="card"><h2 style="font-size:18px;margin:0 0 8px">${title}</h2>${body}</div>`;
+  const ul=items=>`<ul style="margin:4px 0;padding-left:20px">${items.map(i=>`<li>${i}</li>`).join('')}</ul>`;
+  const tbl=(head,rows)=>`<table style="width:100%;border-collapse:collapse;font-size:15px;margin-top:4px">`+
+    `<tr>${head.map(h=>`<th style="text-align:left;padding:4px;border-bottom:1px solid var(--line)">${h}</th>`).join('')}</tr>`+
+    rows.map(r=>`<tr>${r.map(c=>`<td style="padding:4px;border-bottom:1px solid var(--line)">${c}</td>`).join('')}</tr>`).join('')+`</table>`;
+  render(
+    box('1. Word order: the verb is always in position 2',
+      ul([
+        'In a normal sentence the conjugated verb is the <b>second idea</b>, not always the second word.',
+        'Subject first: <b>Ich</b> <b>lerne</b> Deutsch. (I learn German.)',
+        'Time or place first: <b>Heute lerne</b> <b>ich</b> Deutsch. The verb stays in position 2, and the subject moves after it.',
+        'Question word first: <b>Wo wohnst</b> du? (Where do you live?)',
+        'Yes/no question: verb first. <b>Lernst</b> du Deutsch? (Do you learn German?)',
+        'Modal verbs: the modal is in position 2, and the main verb goes to the end. Ich <b>kann</b> Deutsch <b>sprechen</b>.',
+        'nicht goes before the word or part it negates: Ich bin <b>nicht</b> müde. Ich wohne <b>nicht</b> in Berlin.'
+      ]))+
+    box('2. Subject and object',
+      ul([
+        '<b>Subject</b>: who or what does the action. Ask: <i>Wer?</i> or <i>Was?</i> before the verb. Example: <b>Der Lehrer</b> lernt. (Who learns? The teacher.)',
+        '<b>Object</b>: who or what receives the action. Ask: <i>Wen?</i> or <i>Was?</i> after the verb. Example: Ich kaufe <b>einen Tisch</b>. (What do I buy? A table.)',
+        'Subject = nominative. Object after most verbs = accusative.',
+        'Quick test: say the sentence with <i>Wer/Wen</i>. If the answer is the subject, it is nominative. If it is the object, it is accusative.'
+      ]))+
+    box('3. Nominative or accusative?',
+      tbl(['Use','Nominative (subject)','Accusative (object)'],[
+        ['der noun','der / ein / kein / mein','den / einen / keinen / meinen'],
+        ['die noun','die / eine / keine / meine','die / eine / keine / meine'],
+        ['das noun','das / ein / kein / mein','das / ein / kein / mein'],
+        ['plural','die / — / keine / meine','die / — / keine / meine']
+      ])+
+      ul([
+        '<b>Only der nouns change in the accusative.</b> der → den, ein → einen, kein → keinen, mein → meinen.',
+        'After sein, use nominative: Das ist <b>ein</b> Tisch. Er ist <b>Lehrer</b>.',
+        'After haben, use accusative: Ich habe <b>einen</b> Hund. Ich habe <b>eine</b> Katze.'
+      ]))+
+    box('Memory tables: article, ein, kein, mein',
+      `<b>Nominative (subject)</b>`+
+      tbl(['Gender','Article','ein','kein','mein'],[
+        ['der (masc.)','der Hund','ein Hund','kein Hund','mein Hund'],
+        ['die (fem.)','die Katze','eine Katze','keine Katze','meine Katze'],
+        ['das (neut.)','das Buch','ein Buch','kein Buch','mein Buch'],
+        ['plural','die Hunde','(no ein)','keine Hunde','meine Hunde']
+      ])+
+      `<p class="muted">Use this table when the noun is the subject, or after sein.</p>`+
+      `<b>Accusative (object)</b>`+
+      tbl(['Gender','Article','ein','kein','mein'],[
+        ['der (masc.)','den Hund','einen Hund','keinen Hund','meinen Hund'],
+        ['die (fem.)','die Katze','eine Katze','keine Katze','meine Katze'],
+        ['das (neut.)','das Buch','ein Buch','kein Buch','mein Buch'],
+        ['plural','die Hunde','(no ein)','keine Hunde','meine Hunde']
+      ])+
+      `<p class="muted">Only der nouns change. die and das nouns stay the same.</p>`)+
+    box('4. How to choose ein, eine, kein or keine',
+      ul([
+        'Step 1: Find the gender of the noun: der, die or das. Always learn it with the noun.',
+        'Step 2: Find the case: is it the subject (nominative), or the object (accusative)?',
+        'Step 3: Pick the word from the table in point 3. Use ein/eine for "a" and kein/keine for "no".',
+        'Plural: no ein. Use keine for "no", or nothing for "some". Ich habe <b>keine</b> Hunde. Ich habe Hunde.'
+      ]))+
+    box('5. Quick checklist before you write a sentence',
+      ul([
+        'Verb in position 2 (or at the end after a modal).',
+        'Subject: who does it? Nominative.',
+        'Object: what or who is it? Accusative. Check der nouns (einen, meinen, keinen).',
+        'After sein: nominative.',
+        'Pronouns: ich → mich, du → dich, er → ihn, sie → sie, es → es, wir → uns, ihr → euch, sie → sie, Sie → Sie.'
+      ]))+
+    box('6. Dative (practised in Pronouns and Prepositions)',
+      ul([
+        'Dative verbs like helfen, gefallen, gehören take the dative object: Das Buch gefällt <b>mir</b>.',
+        'After prepositions like mit, bei, zu: Ich fahre mit <b>dem</b> Bus.'
+      ]))+
+    `<button data-act="home">Topics</button>`);
+}
+
+// ---------- explanation popup ----------
+function showPop(i){
+  const it=POP[i];
+  $('popbox').innerHTML=
+    `<h2 style="font-size:18px;margin:0 0 8px">${it.q}</h2>`+
+    `<p><b>Answer:</b> ${it.a}</p>`+
+    (it.g?`<p><b>Gender:</b> ${it.g}</p>`:'')+
+    `<p><b>Rule:</b> ${it.rule}</p>`+
+    `<p><b>Example:</b> ${it.ex}</p>`+
+    (it.mean?`<p><b>Meaning:</b> ${it.mean}</p>`:'')+
+    `<button class="pri" data-act="close">Close</button>`;
+  $('pop').style.display='flex';
+}
+function closePop(){$('pop').style.display='none';}
+
+// ---------- one click handler for everything ----------
+function act(name,arg){
+  switch(name){
+    case 'home': home(); break;
+    case 'skill': skillTest(); break;
+    case 'nouns': nounsView(); break;
+    case 'verbs': verbsView(); break;
+    case 'notes': notesView(); break;
+    case 'lesson': L={ti:Number(arg),c:0}; lessonView(); break;
+    case 'step': {
+      const n=TOPICS[L.ti].cards.length;
+      L.c=Math.max(0,Math.min(n-1,L.c+Number(arg)));
+      lessonView(); break;
+    }
+    case 'listen': say(arg); break;
+    case 'quiz': startQuiz([Number(arg)],false); break;
+    case 'pick': pick(Number(arg)); break;
+    case 'check': check(); break;
+    case 'next': next(); break;
+    case 'nextquiz': SES.cur++; SES.q=buildQuiz(SES.list[SES.cur]); quizView(); break;
+    case 'skillsum': skillSummary(); break;
+    case 'explain': showPop(Number(arg)); break;
+    case 'close': closePop(); break;
+  }
+}
+// Only act on a tap that started and ended on the same button.
+// This stops a tap on Next (or any button) from also hitting a new button drawn under the finger.
+let pressed=null;
+function startPress(e){pressed=e.target.closest('[data-act]');}
+document.addEventListener('touchstart',startPress,{passive:true});
+document.addEventListener('mousedown',startPress);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');
+  const was=pressed;pressed=null;
+  if(!b||b.disabled)return;
+  if(was!==b)return;
+  act(b.dataset.act,b.dataset.arg);
+});
+$('pop').addEventListener('click',e=>{if(e.target.id==='pop')closePop();});
+
+home();
+</script>
+</body>
+</html>
